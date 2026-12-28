@@ -1,0 +1,6 @@
+/*
+!/.gitignore
+!/.venv/
+!/MOCO/
+/MOCO/*
+!/MOCO/moco.py
