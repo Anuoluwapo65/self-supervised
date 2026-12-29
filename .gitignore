@@ -4,3 +4,6 @@
 !/MOCO/
 /MOCO/*
 !/MOCO/moco.py
+!/SIMCLR/
+/SIMCLR/*
+!/SIMCLR/simclr.py
