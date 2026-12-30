@@ -7,3 +7,6 @@
 !/SIMCLR/
 /SIMCLR/*
 !/SIMCLR/simclr.py
+!/DINO/
+/DINO/*
+!/DINO/dino.py
