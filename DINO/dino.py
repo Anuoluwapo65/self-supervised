@@ -47,6 +47,75 @@ class DINO(nn.Module):
         return teacher_output
 
 
+def evaluate_linear_probe(backbone, device):
+    backbone.eval()
+    for parameter in backbone.parameters():
+        parameter.requires_grad = False
+
+    transform = transforms.Compose([
+        transforms.Resize((96, 96)),
+        transforms.ToTensor(),
+        transforms.Normalize(
+            mean=(0.4914, 0.4822, 0.4465),
+            std=(0.2023, 0.1994, 0.2010),
+        ),
+    ])
+    train_dataset = torchvision.datasets.CIFAR10(
+        root='./data', train=True, download=False, transform=transform
+    )
+    test_dataset = torchvision.datasets.CIFAR10(
+        root='./data', train=False, download=False, transform=transform
+    )
+    train_loader = DataLoader(
+        train_dataset, batch_size=128, shuffle=True, num_workers=0
+    )
+    test_loader = DataLoader(
+        test_dataset, batch_size=128, shuffle=False, num_workers=0
+    )
+
+    classifier = nn.Linear(2048, 10).to(device)
+    criterion = nn.CrossEntropyLoss()
+    optimizer = torch.optim.Adam(classifier.parameters(), lr=0.001)
+
+    print("Training linear probe ...")
+    for epoch in range(5):
+        classifier.train()
+        total_loss = 0.0
+        for images, labels in train_loader:
+            images = images.to(device)
+            labels = labels.to(device)
+
+            with torch.no_grad():
+                features = backbone(images).flatten(start_dim=1)
+
+            logits = classifier(features)
+            loss = criterion(logits, labels)
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+            total_loss += loss.item()
+
+        print(
+            f"Probe epoch {epoch + 1}/5, "
+            f"Loss: {total_loss / len(train_loader):.4f}"
+        )
+
+    classifier.eval()
+    correct = 0
+    total = 0
+    with torch.no_grad():
+        for images, labels in test_loader:
+            images = images.to(device)
+            labels = labels.to(device)
+            features = backbone(images).flatten(start_dim=1)
+            predictions = classifier(features).argmax(dim=1)
+            correct += (predictions == labels).sum().item()
+            total += labels.size(0)
+
+    accuracy = 100.0 * correct / total
+    print(f"CIFAR-10 linear probe accuracy: {accuracy:.2f}%")
+    return accuracy
+
 
 def main():
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -62,7 +131,7 @@ def main():
     dataset = torchvision.datasets.CIFAR10(
         root='./data', train=True, download=True, transform=transform
     )
-    dataloader = DataLoader(dataset, batch_size=8, shuffle=True, num_workers=1)
+    dataloader = DataLoader(dataset, batch_size=4, shuffle=True, num_workers=0)
     criterion = DINOLoss(output_dim=2048, warmup_teacher_temp_epochs=10).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
     epochs = 10
@@ -89,6 +158,12 @@ def main():
 
         avg_loss = total_loss / len(dataloader)
         print(f"Epoch {epoch + 1}/{epochs}, Loss: {avg_loss:.4f}")
+
+    checkpoint_path = "DINO/dino_student_backbone.pth"
+    torch.save(model.student_backbone.state_dict(), checkpoint_path)
+    print(f"Saved checkpoint: {checkpoint_path}")
+
+    evaluate_linear_probe(model.student_backbone, device)
 
 
 if __name__ == "__main__":

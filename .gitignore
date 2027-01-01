@@ -1,5 +1,6 @@
 /*
 !/.gitignore
+!/README.MD
 !/.venv/
 !/MOCO/
 /MOCO/*
